@@ -7,13 +7,28 @@ async function run() {
 
   const repo = github.context.payload.repository;
   const workflow_run = github.context.payload.workflow_run;
-  const issue = workflow_run.pull_requests[0];
-
-  // Use a reaction to track if we've replied already. 201 is returned
-  // the first time we set it. 200 if it was already created. This saves
-  // us from having to look through all of the existing comments.
+  let issue = workflow_run.pull_requests[0];
 
   try {
+    // workflow_run.pull_requests is empty when the PR comes from a fork.
+    // Find the open PR whose head is the run's branch and commit.
+    if (!issue) {
+      const { data: pulls } = await octokit.rest.pulls.list({
+        owner: repo.owner.login,
+        repo: repo.name,
+        head: workflow_run.head_repository.owner.login + ':' + workflow_run.head_branch,
+        state: 'open'
+      });
+      issue = pulls.find(pull => pull.head.sha == workflow_run.head_sha);
+      if (!issue) {
+        console.log("No open pull request found for this run");
+        return;
+      }
+    }
+
+    // Use a reaction to track if we've replied already. 201 is returned
+    // the first time we set it. 200 if it was already created. This saves
+    // us from having to look through all of the existing comments.
     const result = await octokit.rest.reactions.createForIssue({
         issue_number: issue.number,
         owner: repo.owner.login,
